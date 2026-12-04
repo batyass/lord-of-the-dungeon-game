@@ -111,7 +111,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":146720696,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":146720792,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -202,9 +202,10 @@ const engine = new Engine(GODOT_CONFIG);
 		// index.pck is split into parts. They are fetched in order and joined into
 	// one Blob URL, which the engine loads as its main pack.
 	const PACK_PARTS = ["index.pck.part1","index.pck.part2","index.pck.part3","index.pck.part4"];
-	// The pack changes with every export while the part names do not, so the
-	// parts are requested with the pack size to defeat a stale HTTP cache.
-	const PACK_VERSION = 146720696;
+	// The parts are requested with a hash of the pack so a stale HTTP cache
+	// never answers with the bytes of an earlier build.
+	const PACK_VERSION = "b17f5dd7ba5d";
+	const PACK_BYTES = 146720792;
 
 	const notify = (type, message) => {
 		try {
@@ -234,7 +235,7 @@ const engine = new Engine(GODOT_CONFIG);
 			const blob = await response.blob();
 			loaded += blob.size;
 			statusProgress.value = loaded;
-			statusProgress.max = PACK_VERSION;
+			statusProgress.max = PACK_BYTES;
 			blobs.push(blob);
 		}
 		return URL.createObjectURL(new Blob(blobs, { type: 'application/octet-stream' }));
