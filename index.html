@@ -199,12 +199,11 @@ const engine = new Engine(GODOT_CONFIG);
 		}
 	} else {
 		setStatusMode('progress');
-		// index.pck is split into parts. Preferred path: sw.js streams them back as
-	// one file. Fallback (for browsers that block service workers in a
-	// third-party iframe): join the parts into a Blob URL the engine can fetch.
+		// index.pck is split into parts. They are fetched in order and joined into
+	// one Blob URL, which the engine loads as its main pack.
 	const PACK_PARTS = ["index.pck.part1","index.pck.part2","index.pck.part3","index.pck.part4"];
-	// Pages caches sw.js for ten minutes, and a stale worker would stream the
-	// previous part list against the new pack, so the worker URL is versioned.
+	// The pack changes with every export while the part names do not, so the
+	// parts are requested with the pack size to defeat a stale HTTP cache.
 	const PACK_VERSION = 146720408;
 
 	const notify = (type, message) => {
@@ -214,55 +213,49 @@ const engine = new Engine(GODOT_CONFIG);
 	};
 
 	const startEngine = (mainPack) => engine.startGame({
-			'mainPack': mainPack,
-			'onProgress': function (current, total) {
-				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
-				}
-			},
-		}).then(() => {
-			setStatusMode('hidden');
-			notify('ltd:ready');
-		}, (error) => {
-			displayFailureNotice(error);
-			notify('ltd:error', error && error.message ? error.message : String(error));
-		});
-
-	async function streamedPack() {
-		if (!('serviceWorker' in navigator)) return false;
-		try {
-			await navigator.serviceWorker.register('sw.js?v=' + PACK_VERSION, { updateViaCache: 'none' });
-			await navigator.serviceWorker.ready;
-			if (!navigator.serviceWorker.controller) {
-				await new Promise((resolve) => {
-					navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true });
-					setTimeout(resolve, 2500);
-				});
+		'mainPack': mainPack,
+		'onProgress': function (current, total) {
+			if (current > 0 && total > 0) {
+				statusProgress.value = current;
+				statusProgress.max = total;
+			} else {
+				statusProgress.removeAttribute('value');
+				statusProgress.removeAttribute('max');
 			}
-			return !!navigator.serviceWorker.controller;
-		} catch (error) {
-			return false;
-		}
-	}
+		},
+	});
 
-	async function blobPack() {
-		const blobs = await Promise.all(PACK_PARTS.map(async (part) => {
-			const response = await fetch(part);
+	async function packUrl() {
+		let loaded = 0;
+		const blobs = [];
+		for (const part of PACK_PARTS) {
+			const response = await fetch(part + '?v=' + PACK_VERSION);
 			if (!response.ok) throw new Error('Could not fetch ' + part + ' (' + response.status + ')');
-			return response.blob();
-		}));
+			const blob = await response.blob();
+			loaded += blob.size;
+			statusProgress.value = loaded;
+			statusProgress.max = PACK_VERSION;
+			blobs.push(blob);
+		}
 		return URL.createObjectURL(new Blob(blobs, { type: 'application/octet-stream' }));
 	}
 
+	// Earlier builds registered a service worker that answered index.pck with
+	// the parts of that build, which made a newer engine load a stale pack.
+	// Dropping any leftover registration keeps the page deterministic.
+	if ('serviceWorker' in navigator) {
+		navigator.serviceWorker.getRegistrations()
+			.then((registrations) => registrations.map((registration) => registration.unregister()))
+			.catch(() => {});
+	}
+
 	setStatusMode('progress');
-	streamedPack()
-		.then((streamed) => (streamed ? 'index.pck' : blobPack()))
+	packUrl()
 		.then((mainPack) => startEngine(mainPack))
-		.catch((error) => {
+		.then(() => {
+			setStatusMode('hidden');
+			notify('ltd:ready');
+		}, (error) => {
 			displayFailureNotice(error);
 			notify('ltd:error', error && error.message ? error.message : String(error));
 		});
