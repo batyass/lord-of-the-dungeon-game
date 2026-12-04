@@ -203,6 +203,9 @@ const engine = new Engine(GODOT_CONFIG);
 	// one file. Fallback (for browsers that block service workers in a
 	// third-party iframe): join the parts into a Blob URL the engine can fetch.
 	const PACK_PARTS = ["index.pck.part1","index.pck.part2","index.pck.part3","index.pck.part4"];
+	// Pages caches sw.js for ten minutes, and a stale worker would stream the
+	// previous part list against the new pack, so the worker URL is versioned.
+	const PACK_VERSION = 146720408;
 
 	const notify = (type, message) => {
 		try {
@@ -232,7 +235,7 @@ const engine = new Engine(GODOT_CONFIG);
 	async function streamedPack() {
 		if (!('serviceWorker' in navigator)) return false;
 		try {
-			await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+			await navigator.serviceWorker.register('sw.js?v=' + PACK_VERSION, { updateViaCache: 'none' });
 			await navigator.serviceWorker.ready;
 			if (!navigator.serviceWorker.controller) {
 				await new Promise((resolve) => {
